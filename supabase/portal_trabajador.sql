@@ -1,4 +1,4 @@
--- RADAR — Portal del Trabajador (Fase 1b)
+-- RADAR — Portal del Trabajador (Fase 1b, + Fase 5: multi-tenant por estudio)
 --
 -- Cada trabajador puede tener su PROPIA cuenta de Supabase Auth (distinta
 -- de la cuenta del contador) para ver, de solo lectura, sus propias
@@ -8,51 +8,58 @@
 -- Como aplicar: Supabase Dashboard > SQL Editor > pegar este archivo
 -- completo > Run. Es seguro volver a correrlo (usa IF NOT EXISTS / OR
 -- REPLACE en todo). Requiere que supabase/schema.sql ya este aplicado
--- (crea la tabla radar_data que este archivo extiende con una policy
--- adicional de solo lectura).
+-- (crea las tablas estudios/miembros_estudio/radar_data que este archivo
+-- extiende con una tabla y una policy adicional de solo lectura).
 --
 -- Flujo pensado para no necesitar jamas la Service Role Key en el
 -- navegador (mismo principio que el resto de RADAR: ninguna credencial
 -- privilegiada toca el cliente):
---   1. El contador genera un codigo de invitacion de un solo uso desde la
---      ficha del trabajador (fila nueva en portal_links, sin
---      trabajador_auth_id asignado todavia) y se lo entrega al trabajador
---      fuera de banda (de palabra, WhatsApp, etc. -- nunca por un canal
---      que RADAR controle).
+--   1. Cualquier miembro del estudio genera un codigo de invitacion de un
+--      solo uso desde la ficha del trabajador (fila nueva en portal_links,
+--      sin trabajador_auth_id asignado todavia) y se lo entrega al
+--      trabajador fuera de banda (de palabra, WhatsApp, etc. -- nunca por
+--      un canal que RADAR controle).
 --   2. El trabajador crea su propia cuenta (email + contrasena) en la
 --      pantalla del Portal y canjea ese codigo una sola vez, via la
 --      funcion canjear_codigo_portal() -- jamas con un UPDATE directo del
 --      cliente (ver nota de seguridad mas abajo).
 --   3. Desde ahi, su propia cuenta queda vinculada a esa ficha de
---      trabajador para siempre (o hasta que el contador revoque el
---      acceso con activo=false).
+--      trabajador para siempre (o hasta que algun miembro del estudio
+--      revoque el acceso con activo=false).
 
 create table if not exists portal_links (
   id                 uuid primary key default gen_random_uuid(),
-  user_id            uuid not null references auth.users(id) on delete cascade, -- cuenta del contador, dueno real de los datos
+  estudio_id         uuid not null references estudios(id) on delete cascade, -- estudio dueno real de los datos (Fase 5: multi-tenant, antes era user_id del contador)
   empresa_id         text not null,
   trabajador_id      text not null,
   codigo             text not null unique, -- codigo de invitacion de un solo uso
   trabajador_auth_id uuid references auth.users(id) on delete cascade,          -- se completa al canjear el codigo
-  activo             boolean not null default true,                            -- el contador revoca aqui, no borrando la fila
+  activo             boolean not null default true,                            -- se revoca aqui, no borrando la fila
   created_at         timestamptz not null default now()
 );
 
-create index if not exists portal_links_user_idx on portal_links(user_id);
+create index if not exists portal_links_estudio_idx on portal_links(estudio_id);
 create unique index if not exists portal_links_trabajador_auth_idx
   on portal_links(trabajador_auth_id) where trabajador_auth_id is not null;
 
 alter table portal_links enable row level security;
 
--- El contador ve y administra (crear/revocar) sus propias invitaciones.
+-- Cualquier miembro del estudio ve y administra (crear/revocar) las
+-- invitaciones de SU estudio -- igual de amplio que el resto de
+-- radar_data hoy (sin granularidad por miembro en esta pasada, no se pidio).
 -- auth.uid() va envuelto en "(select ...)" -- Postgres lo cachea una sola
 -- vez por query en vez de re-evaluarlo fila por fila (patron recomendado
 -- por Supabase, mismo resultado de seguridad); importa mas aca porque
 -- "radar_data_select_portal_trabajador" mas abajo llama a auth.uid() varias
 -- veces dentro de una misma policy con subqueries.
 drop policy if exists "portal_links_contador_all" on portal_links;
-create policy "portal_links_contador_all" on portal_links
-  for all using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+drop policy if exists "portal_links_miembro_all" on portal_links;
+create policy "portal_links_miembro_all" on portal_links
+  for all using (
+    exists (select 1 from miembros_estudio m where m.estudio_id = portal_links.estudio_id and m.user_id = (select auth.uid()))
+  ) with check (
+    exists (select 1 from miembros_estudio m where m.estudio_id = portal_links.estudio_id and m.user_id = (select auth.uid()))
+  );
 
 -- El trabajador ya vinculado puede leer SU PROPIA fila (para saber a que
 -- empresa/ficha corresponde) -- nunca puede escribirla directamente; el
@@ -102,9 +109,10 @@ grant execute on function canjear_codigo_portal(text) to authenticated;
 -- puede leer de radar_data SOLO su propia ficha, el nombre/RUT de su
 -- empresa, y sus liquidaciones de periodos que el contador ya marco
 -- "Pagado" en procesos_rem -- antes de eso no ve nada (la visibilidad la
--- activa el contador a mano, no es automatica por existir la liquidacion).
--- Se agrega como policy ADICIONAL -- se combina con "radar_data_select_own"
--- (OR), nunca la reemplaza ni le da mas acceso al contador.
+-- activa un miembro del estudio a mano, no es automatica por existir la
+-- liquidacion). Se agrega como policy ADICIONAL -- se combina con
+-- "radar_data_select_own" (OR), nunca la reemplaza ni le da mas acceso a
+-- los contadores.
 drop policy if exists "radar_data_select_portal_trabajador" on radar_data;
 create policy "radar_data_select_portal_trabajador" on radar_data
   for select using (
@@ -112,7 +120,7 @@ create policy "radar_data_select_portal_trabajador" on radar_data
       select 1 from portal_links pl
       where pl.trabajador_auth_id = (select auth.uid())
         and pl.activo = true
-        and pl.user_id = radar_data.user_id
+        and pl.estudio_id = radar_data.estudio_id
         and (
           (radar_data.collection = 'trabajadores' and radar_data.row_id = pl.trabajador_id)
           or (radar_data.collection = 'empresas' and radar_data.row_id = pl.empresa_id)
@@ -121,7 +129,7 @@ create policy "radar_data_select_portal_trabajador" on radar_data
             and radar_data.payload->>'trabajadorId' = pl.trabajador_id
             and exists (
               select 1 from radar_data proc
-              where proc.user_id = pl.user_id
+              where proc.estudio_id = pl.estudio_id
                 and proc.collection = 'procesos_rem'
                 and proc.payload->>'periodo' = radar_data.payload->>'periodo'
                 and proc.payload->>'estado' = 'pagado'
