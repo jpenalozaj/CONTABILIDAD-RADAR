@@ -131,18 +131,27 @@ Punto de seguridad clave: el estado de la suscripción **no puede** vivir
 como una colección más dentro de `radar_data`, porque esa tabla es
 escribible por el propio usuario vía RLS — cualquiera podría escribirse
 a sí mismo `{"plan":"pro"}` con la `anon key` y su JWT válido. Necesita
-una tabla nueva:
+una tabla nueva.
+
+**Actualizado 2026-12 (Etapa 5 se adelantó, ver más abajo)**: la clave
+primaria pasa de `user_id` a `estudio_id` — ahora quien paga/tiene un
+plan es el estudio completo (compartido por todos sus miembros), no una
+cuenta individual. `radar_data` y `portal_links` ya usan `estudio_id`
+desde la migración de la Etapa 5; esta tabla todavía no está construida,
+pero su diseño queda actualizado acá para cuando se construya:
 ```sql
 create table suscripciones(
-  user_id uuid primary key references auth.users(id) on delete cascade,
+  estudio_id uuid primary key references estudios(id) on delete cascade,
   plan text not null default 'prueba',
   estado text not null default 'activa', -- activa|vencida|cancelada
   proveedor_customer_id text, proveedor_subscription_id text,
   periodo_fin timestamptz, updated_at timestamptz not null default now()
 );
--- RLS: el usuario SOLO puede leer su propia fila. Ninguna policy de
--- insert/update/delete para 'authenticated' -- solo la Edge Function,
--- con la service_role key (que ignora RLS), puede escribir acá.
+-- RLS: cualquier miembro del estudio SOLO puede leer esta fila (igual
+-- que miembros_estudio/radar_data: membership, no ownership directo).
+-- Ninguna policy de insert/update/delete para 'authenticated' -- solo la
+-- Edge Function, con la service_role key (que ignora RLS), puede
+-- escribir acá.
 ```
 - Una segunda Edge Function `webhook-pago` recibe los webhooks del
   proveedor elegido en la Etapa 0 (pago exitoso/fallido/cancelación),
@@ -155,27 +164,93 @@ create table suscripciones(
 Una vez que existe `suscripciones`, hacer cumplir los límites del plan
 (ej. "Prueba = máx. 1 empresa") con un trigger de Postgres `BEFORE INSERT`
 sobre `radar_data` cuando `collection='empresas'`, que cuenta cuántas
-empresas tiene ya ese `user_id` y lo compara contra su plan — vive en la
-base de datos, no se puede saltar desde el cliente aunque alguien edite
-el request a mano. Qué limita cada plan es parte de la decisión de la
-Etapa 0.
+empresas tiene ya ese `estudio_id` (antes `user_id` — ver Etapa 5) y lo
+compara contra su plan — vive en la base de datos, no se puede saltar
+desde el cliente aunque alguien edite el request a mano. Qué limita cada
+plan es parte de la decisión de la Etapa 0.
 
 ### Etapa 4 — Onboarding de un nuevo estudio contable
 
 Flujo real para vender a un contador distinto de Jonas: crear cuenta
-(`AuthScreen`, ya existe) → fila en `suscripciones` con plan "prueba" por
-defecto (trigger `on auth.users insert`, o la primera acción post-login)
-→ plan de cuentas IFRS por defecto ya existe como plantilla client-side,
+(`AuthScreen`, ya existe, incluido login con Google desde la Etapa 5) →
+primer login crea su `estudio` automático vía `bootstrap_estudio()` (ya
+existe, Etapa 5) → fila en `suscripciones` con plan "prueba" por defecto
+(trigger `on auth.users insert`, o la primera acción post-login) → plan
+de cuentas IFRS por defecto ya existe como plantilla client-side,
 confirmar que se siembra igual para cualquier cuenta nueva, no solo la de
 Jonas → wizard de primera empresa (ya existe, `openNewE`/similar).
 
-### Etapa 5 (futura, no ahora) — Multi-usuario por estudio
+### Etapa 5 — Multi-usuario por estudio [x] hecho, adelantada
 
-Solo si algún cliente real de RADAR lo pide: migrar de `user_id` a un
-`estudio_id` compartido en `radar_data` + una tabla `miembros_estudio`
-(roles). Es una migración de datos real sobre una tabla que para entonces
-puede tener datos reales de varios estudios — no se hace
-especulativamente, se diseña en detalle recién cuando haga falta.
+**Adelantada a esta etapa** (2026-12, misma sesión que el re-plan):
+originalmente esta etapa decía "futura, no ahora, solo si algún cliente
+real lo pide". El usuario, al resolver las 2 decisiones pendientes de la
+Etapa 0, pidió explícitamente multi-usuario desde ya ("sera multiusuarios
+pero cada uno se debe validar con una cuenta de google o correo
+personal") — lo opuesto a la recomendación original. Dado el alcance real
+(reescribe RLS existente, toca el único punto de origen de `userId` en
+`Dashboard` y las 48 llamadas `loadCollection`/`saveCollection` que
+dependen de él), se re-planificó formalmente en modo plan antes de tocar
+código — plan completo en el historial de sesión, resumen de lo
+implementado abajo.
+
+- **Modelo**: `estudios` (tenant) + `miembros_estudio` (`user_id`+`rol`
+  `owner`/`miembro`+`acceso_cartera_restringido`) + `invitaciones_estudio`
+  (códigos de un solo uso para sumar un colega, mismo patrón que
+  `portal_links`). `radar_data.user_id` y `portal_links.user_id` pasan a
+  `estudio_id` — cualquier miembro del estudio lee/escribe todo, igual de
+  amplio que antes podía el contador dueño único.
+- **Funciones SECURITY DEFINER** (mismo patrón que `canjear_codigo_portal()`):
+  `bootstrap_estudio()` (reemplaza `const userId=session.user.id` —
+  primer login crea el estudio+membresía owner, login siguiente devuelve
+  el existente), `canjear_invitacion_estudio()`, `listar_miembros_estudio()`
+  (expone `email` vía `auth.users`, que no es accesible directo desde la
+  API de datos — solo del estudio del propio llamador).
+- **Permiso nuevo, pedido por el usuario a mitad del plan y no visto antes
+  en el resto del proyecto**: un `owner` puede restringir a un `miembro` a
+  ver solo ciertos **clientes de la Cartera** ("Mis Clientes" —
+  confirmado con el usuario que se refería a ese módulo, no a las
+  Empresas/libros contables). Tabla `miembro_clientes_cartera` (lista
+  blanca por cliente) + flag `acceso_cartera_restringido` en
+  `miembros_estudio` + función `tiene_acceso_cartera_cliente()`, aplicada
+  dentro de las 4 policies de `radar_data` pero **solo** cuando
+  `collection` es una de las 6 de Cartera (`cartera_clientes`/`cartera_iva`/
+  `cartera_imposiciones`/`cartera_renta`/`cartera_honorarios`/
+  `cartera_tramites`) — el resto de colecciones no se evalúa contra esto.
+  Restricción todo-o-nada por cliente (no por pestaña dentro de un
+  cliente), y nunca sobre Empresas (alcance confirmado explícitamente con
+  el usuario, quedaría para una fase aparte si hiciera falta).
+- **Módulo propio y aislado "Mi Estudio"** (nueva pestaña de nav global,
+  componente `EstudioP`) — pedido explícito del usuario: la
+  administración de usuarios no debe mezclarse con ninguna otra pantalla,
+  para que un `miembro` no tenga ninguna vía (ni de UI ni de API) de
+  cambiar permisos de otro. Un `owner` ve la lista completa con controles
+  (invitar, eliminar, restringir Cartera); un `miembro` ve la misma lista
+  de solo lectura, sin ningún botón — la protección real vive en las
+  policies (owner-only), no en esconder botones.
+- **Login con Google** en `AuthScreen` vía `signInWithOAuth` — requiere
+  que el usuario habilite el provider en su Dashboard de Supabase
+  (Authentication > Providers > Google, Client ID/Secret de Google Cloud
+  Console), paso manual suyo, no se puede hacer desde acá.
+- **3 archivos SQL**: `schema.sql`/`portal_trabajador.sql` quedan
+  editados in-place (un proyecto nuevo del SaaS crea la forma final
+  directo); `supabase/estudios.sql` (nuevo) es la migración real para la
+  base ya existente de Jonas — backfill sin pérdida (`estudios.id` =
+  `user_id` viejo, ninguna fila de `radar_data` cambia de valor) + rename
+  de columna + retarget de FK + reinstalación de policies, todo
+  idempotente. **El usuario debe correr `supabase/estudios.sql` una vez
+  en su proyecto real** antes de que nada de esto funcione — no se pudo
+  ejecutar ni probar contra una base real en este sandbox (sin
+  credenciales Supabase ni `psql`), solo revisión manual de las policies.
+- **Fuera de alcance de esta pasada, anotado a propósito**: sin permisos
+  granulares dentro del estudio más allá de lo de arriba; `aLog()` (el
+  log de actividad) sigue sin registrar **qué miembro específico** hizo
+  cada acción, solo que fue alguien del estudio — mejora futura barata
+  (agregar `actorUserId`/`actorEmail` a cada entrada de `log`), no
+  bloqueante; un usuario con 2+ membresías (perteneciente a 2 estudios)
+  no se soporta, `bootstrap_estudio()` asume una sola membresía por
+  usuario — fase aparte (selector de estudio al iniciar sesión) si hace
+  falta.
 
 ### Lo que esto NO cambia
 
@@ -187,16 +262,19 @@ especulativamente, se diseña en detalle recién cuando haga falta.
 - El patrón `radar_data` + RLS para las ~20 colecciones de negocio
   (empresas, asientos, remuneraciones, plan de cuentas, etc.) **no se
   reescribe** — sigue siendo client-directo-a-Postgres, que es correcto
-  para datos que ya están bien aislados por `user_id`. El servidor nuevo
-  es solo para lo que genuinamente necesita un secreto o una regla que no
-  se le puede confiar al cliente (IA, pagos, límites de plan).
+  para datos que ya están bien aislados (antes por `user_id`, ahora por
+  `estudio_id` — Etapa 5). El servidor nuevo es solo para lo que
+  genuinamente necesita un secreto o una regla que no se le puede
+  confiar al cliente (IA, pagos, límites de plan).
 
 ### Orden de ejecución
 
-Etapa 1 es independiente y se puede ejecutar ya (no depende de ninguna
-decisión de la Etapa 0). Las Etapas 2-4 están bloqueadas por las
-decisiones de la Etapa 0 (proveedor de pago, planes/precios). Cada etapa
-se implementa, verifica y commitea por separado, mismo ritmo que el resto
+Etapa 1 y Etapa 5 son independientes de la Etapa 0 y ya se ejecutaron
+(Etapa 5 adelantada — ver su propia entrada arriba). Las Etapas 2-4
+siguen bloqueadas por las decisiones de la Etapa 0 (proveedor de pago,
+planes/precios), y ahora dependen además de `estudio_id` en vez de
+`user_id` (diseño ya actualizado en la Etapa 2). Cada etapa se
+implementa, verifica y commitea por separado, mismo ritmo que el resto
 del proyecto.
 
 ## Fases pendientes (identificadas, no todas diseñadas en detalle)
