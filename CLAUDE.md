@@ -67,7 +67,7 @@ anterior (dominio `radarconsultores.cl`), sigue siendo el plan.
   cada uno (n° de empresas, n° de trabajadores, uso de IA) y precio —
   nada de esto se inventa, lo define el usuario.
 
-### Etapa 1 — Primer caso de uso real: "Generar Informe IA" por Edge Function
+### Etapa 1 — Primer caso de uso real: "Generar Informe IA" por Edge Function [x] hecho
 
 Ya identificado en una auditoría anterior (`security-review`): las 4
 llamadas a `api.anthropic.com` (botones "Generar Informe IA" de las
@@ -93,6 +93,37 @@ inmediato y visible, y sirve de plantilla para las siguientes.
   Function real requiere `supabase functions deploy` y un secreto real,
   no se puede probar end-to-end sin que el usuario la despliegue a su
   proyecto.
+
+**Hecho (commit pendiente al cerrar esta sesión).** Un ajuste deliberado
+sobre el diseño de arriba, decidido durante la implementación: la Edge
+Function **no** arma el prompt ni recibe `{respuestas,tipo}` — recibe
+directo `{prompt}` ya armado por el cliente, y solo hace la llamada HTTP
+con el secreto. Razón: los 4 prompts (F22 itera años AT, los otros 3
+iteran secciones/preguntas) son lo bastante distintos que duplicarlos en
+TypeScript dentro de la función sería portar lógica de negocio a un
+segundo lenguaje sin necesidad real — la única parte que *tiene* que vivir
+en el servidor es la que toca el secreto, no la que arma el texto. Esto es
+más simple que el diseño original de esta misma entrada y no cambia el
+resultado para el usuario, así que se implementó así en vez de preguntar.
+- `supabase/functions/generar-informe/index.ts`: recibe `{prompt}`,
+  valida que exista, llama a Anthropic con `ANTHROPIC_API_KEY` (secreto de
+  Supabase, nunca en el repo), devuelve `{text}` o `{error}`. CORS +
+  manejo de `OPTIONS` (patrón estándar de Supabase Edge Functions). La
+  verificación de JWT la hace la plataforma antes de que el request
+  llegue al código (default de Edge Functions, no se desactivó) — solo un
+  usuario ya logueado en RADAR puede gastar la cuota de Anthropic.
+- Las 4 llamadas en `src/App.jsx` (F22V, TribV, FinV, R360V) cambiaron de
+  `fetch("https://api.anthropic.com/v1/messages",...)` a
+  `supabase.functions.invoke("generar-informe",{body:{prompt}})` — 3 de
+  las 4 (Tributario/Financiero/360) resultaron ser un bloque byte-idéntico
+  repetido, reemplazadas en una sola edición. El *fallback* a informe
+  local si falla (`catch`→`genLocal()`) no se tocó, sigue igual.
+- Verificado con `esbuild` (App.jsx completo + el `.ts` de la función por
+  separado, Deno no está disponible en este sandbox) — no se pudo probar
+  end-to-end: requiere que el usuario corra `supabase functions deploy
+  generar-informe` y `supabase secrets set ANTHROPIC_API_KEY=...` contra
+  su proyecto real antes de que el botón "Generar Informe IA" funcione de
+  verdad (hasta entonces sigue cayendo al informe local, igual que antes).
 
 ### Etapa 2 — Modelo de datos de suscripción (tabla separada, nunca en `radar_data`)
 

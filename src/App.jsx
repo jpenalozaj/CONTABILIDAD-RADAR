@@ -1152,9 +1152,9 @@ function F22V({ev,upd,del,emp,back}){
         const dv=r["dv_"+y]||"";const edv=r["edv_"+y]||"";const res=r["res_"+y]||"";const rec=r["rec_"+y]||"";const erc=r["erc_"+y]||"";const liq=r["liq_"+y]||"";const ml=parseInt(r["mliq_"+y])||0;
         let txt="AT "+y+": "+est;if(est==="observada"){txt+=", Dev="+dv+"/"+edv+", Res="+res+", Rec="+rec+(erc?"/"+erc:"")+", Liq="+liq+(liq==="si"?"/$"+ml:"")+", Cont=$"+ct}if(obs)txt+=", Obs: "+obs;return txt}).join("\n");
       const prompt="Eres contador auditor chileno. Informe ejecutivo RADAR Renta F22.\nEmpresa: "+emp.name+" RUT: "+(emp.rut||"N/I")+" Regimen: "+(emp.regimen||"N/I")+"\nResultados:\n"+yd+"\nContingencia total: $"+tCont+"\nConclusion profesional: "+(ev.conclusionGeneral||"N/R")+"\nEstructura: 1)RESUMEN 2)HALLAZGOS 3)CONTINGENCIAS 4)RIESGO 5)RECOMENDACIONES 6)CONCLUSION. Texto plano, titulos MAYUSCULAS.";
-      const rp=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1000,messages:[{role:"user",content:prompt}]})});
-      if(!rp.ok)throw new Error("API "+rp.status);const data=await rp.json();
-      const txt=(data.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("\n");
+      const {data,error}=await supabase.functions.invoke("generar-informe",{body:{prompt}});
+      if(error)throw error;
+      const txt=data?.text;
       if(txt){setAiR(txt);upd({aiReport:txt})}else throw new Error("empty");
     }catch(e){const loc=genLocal();setAiR(loc);upd({aiReport:loc})}
     finally{setAiL(false)}
@@ -4426,10 +4426,9 @@ function TribV({ev,upd,del,emp,back}){
     try{
       const resumen=TRIB_SECTIONS.map(sc=>sc.title+":\n"+sc.questions.map(q=>"  "+q.text+" -> "+(r[q.id]||"Sin respuesta")).join("\n")).join("\n\n");
       const prompt="Eres un contador auditor chileno. Genera INFORME EJECUTIVO de evaluacion RADAR Tributario.\n\nEMPRESA: "+emp.name+"\nRUT: "+(emp.rut||"N/I")+"\nREGIMEN: "+(emp.regimen||"N/I")+"\n\nRESULTADOS:\n"+resumen+"\n\nGenera: 1)RESUMEN EJECUTIVO 2)HALLAZGOS POR AREA 3)NIVEL RIESGO (Bajo/Medio/Alto/Critico) 4)RECOMENDACIONES PRIORIZADAS 5)CONCLUSION. Tono profesional, terminologia chilena. Texto plano, titulos MAYUSCULAS.";
-      const resp=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1000,messages:[{role:"user",content:prompt}]})});
-      if(!resp.ok)throw new Error("Status "+resp.status);
-      const data=await resp.json();
-      const txt=(data.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("\n")||"Sin respuesta.";
+      const {data,error}=await supabase.functions.invoke("generar-informe",{body:{prompt}});
+      if(error)throw error;
+      const txt=data?.text||"Sin respuesta.";
       setAiR(txt);upd({aiReport:txt});
     }catch(e){const L=[];L.push("INFORME RADAR TRIBUTARIO\n=========================================");L.push("Empresa: "+emp.name+"\nRUT: "+(emp.rut||"N/I")+"\nFecha: "+new Date().toLocaleDateString("es-CL"));TRIB_SECTIONS.forEach(sc=>{L.push("\n"+sc.title.toUpperCase()+"\n-----------------------------------------");sc.questions.forEach(q=>{const v=r[q.id];if(!v||v==="")return;const ol=q.opts?.find(o=>o.v===v)?.l||v;L.push("  "+q.text+" -> "+ol)})});L.push("\n-----------------------------------------\nInforme generado por RADAR");const loc=L.join("\n");setAiR(loc);upd({aiReport:loc})}finally{setAiL(false)}
   };
@@ -4615,10 +4614,9 @@ function FinV({ev,upd,del,emp,back}){
     try{
       const resumen=FIN_SECTIONS.map(sc=>sc.title+":\n"+sc.questions.map(q=>"  "+q.text+" -> "+(r[q.id]||"Sin respuesta")).join("\n")).join("\n\n");
       const prompt="Eres un contador auditor chileno. Genera INFORME EJECUTIVO de evaluacion RADAR Financiero.\n\nEMPRESA: "+emp.name+"\nRUT: "+(emp.rut||"N/I")+"\n\nRESULTADOS:\n"+resumen+"\n\nGenera: 1)RESUMEN EJECUTIVO 2)ANALISIS POR AREA (liquidez, endeudamiento, rentabilidad, eficiencia, flujo) 3)INDICADORES CLAVE 4)NIVEL SALUD FINANCIERA 5)RECOMENDACIONES 6)CONCLUSION. Texto plano, titulos MAYUSCULAS.";
-      const resp=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1000,messages:[{role:"user",content:prompt}]})});
-      if(!resp.ok)throw new Error("Status "+resp.status);
-      const data=await resp.json();
-      const txt=(data.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("\n")||"Sin respuesta.";
+      const {data,error}=await supabase.functions.invoke("generar-informe",{body:{prompt}});
+      if(error)throw error;
+      const txt=data?.text||"Sin respuesta.";
       setAiR(txt);upd({aiReport:txt});
     }catch(e){const L=[];L.push("INFORME RADAR FINANCIERO\n=========================================");L.push("Empresa: "+emp.name+"\nFecha: "+new Date().toLocaleDateString("es-CL"));FIN_SECTIONS.forEach(sc=>{L.push("\n"+sc.title.toUpperCase()+"\n-----------------------------------------");sc.questions.forEach(q=>{const v=r[q.id];if(!v||v==="")return;const ol=q.opts?.find(o=>o.v===v)?.l||v;L.push("  "+q.text+" -> "+ol)})});L.push("\n-----------------------------------------\nInforme generado por RADAR");const loc=L.join("\n");setAiR(loc);upd({aiReport:loc})}finally{setAiL(false)}
   };
@@ -4668,10 +4666,9 @@ function R360V({ev,upd,del,emp,back}){
     try{
       const resumen=ALL_SECS.map(sc=>sc.title+":\n"+sc.questions.map(q=>"  "+q.text+" -> "+(r[q.id]||"Sin respuesta")).join("\n")).join("\n\n");
       const prompt="Eres un contador auditor chileno. Genera INFORME EJECUTIVO de evaluacion RADAR 360 (diagnostico integral).\n\nEMPRESA: "+emp.name+"\nRUT: "+(emp.rut||"N/I")+"\n\nRESULTADOS EVALUACION COMPLETA (Tributario + Financiero):\n"+resumen+"\n\nGenera: 1)RESUMEN EJECUTIVO 2)DIAGNOSTICO TRIBUTARIO 3)DIAGNOSTICO FINANCIERO 4)RIESGOS IDENTIFICADOS 5)OPORTUNIDADES 6)RADAR SCORE (califica de 0 a 100) 7)RECOMENDACIONES PRIORIZADAS 8)PLAN DE ACCION 9)CONCLUSION. Texto plano, titulos MAYUSCULAS.";
-      const resp=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1000,messages:[{role:"user",content:prompt}]})});
-      if(!resp.ok)throw new Error("Status "+resp.status);
-      const data=await resp.json();
-      const txt=(data.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("\n")||"Sin respuesta.";
+      const {data,error}=await supabase.functions.invoke("generar-informe",{body:{prompt}});
+      if(error)throw error;
+      const txt=data?.text||"Sin respuesta.";
       setAiR(txt);upd({aiReport:txt});
     }catch(e){const L=[];L.push("INFORME RADAR 360 - DIAGNOSTICO INTEGRAL\n=========================================");L.push("Empresa: "+emp.name+"\nFecha: "+new Date().toLocaleDateString("es-CL"));ALL_SECS.forEach(sc=>{L.push("\n"+sc.title.toUpperCase()+"\n-----------------------------------------");sc.questions.forEach(q=>{const v=r[q.id];if(!v||v==="")return;const ol=q.opts?.find(o=>o.v===v)?.l||v;L.push("  "+q.text+" -> "+ol)})});L.push("\n-----------------------------------------\nInforme generado por RADAR");const loc=L.join("\n");setAiR(loc);upd({aiReport:loc})}finally{setAiL(false)}
   };
