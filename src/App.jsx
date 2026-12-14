@@ -332,7 +332,16 @@ function visQ(qs,r){const v=[];if(!qs.length)return v;v.push(qs[0]);let c=qs[0];
 function ySt(y,r){const e=r["e_"+y];if(!e)return{s:"pend",l:"Sin evaluar",c:"#64748B"};if(e==="aceptada")return{s:"ok",l:"Aceptada",c:"#0D8A5F"};if(e==="no_presentada")return{s:"alert",l:"No presentada",c:"#DC2626"};if(r["obs_"+y])return{s:"rev",l:"Observada - Revisada",c:"#B45309"};return{s:"proc",l:"Observada - En revision",c:"#B45309"}}
 
 function Dashboard({session,tema,toggleTema}){
-  const userId=session.user.id;
+  // estudioId reemplaza el viejo userId=session.user.id (Fase 5:
+  // multi-tenant por estudio) -- bootstrap_estudio() devuelve el estudio
+  // del usuario (lo crea si es su primer login) via RPC, por eso la
+  // resolucion es async en vez de leerse directo de session.user.id.
+  const [estudioId,setEstudioId]=useState(null);
+  useEffect(()=>{let cancelled=false;supabase.rpc("bootstrap_estudio").then(({data,error})=>{
+    if(cancelled)return;
+    if(error){console.error("[radar] bootstrap_estudio",error);return}
+    setEstudioId(data);
+  });return()=>{cancelled=true}},[session.user.id]);
   const [rdy,setRdy]=useState(false);
   const [pg,setPg]=useState("inicio");
   const [emps,setEmps]=useState([]);
@@ -362,32 +371,32 @@ function Dashboard({session,tema,toggleTema}){
   const [carteraTramites,setCarteraTramites]=useState([]);
   const [sb,setSb]=useState(false);
   const prevIds=useRef({e:new Set(),v:new Set(),l:new Set(),a:new Set(),en:new Set(),rm:new Set(),tb:new Set(),pr:new Set(),as:new Set(),hb:new Set(),dc:new Set(),ta:new Set(),rg:new Set(),cc:new Set(),af:new Set(),ho:new Set(),ct:new Set(),si:new Set(),kcl:new Set(),kiv:new Set(),kim:new Set(),kre:new Set(),khn:new Set(),ktr:new Set()});
-  useEffect(()=>{let cancelled=false;(async()=>{
+  useEffect(()=>{let cancelled=false;if(!estudioId)return;(async()=>{
     const[e,v,l,a,en,rm,tb,pr,as,hb,dc,ta,rg,ho,cc,af,ct,si,kcl,kiv,kim,kre,khn,ktr]=await Promise.all([
-      loadCollection(userId,"empresas",[]),
-      loadCollection(userId,"evaluaciones",[]),
-      loadCollection(userId,"log",[]),
-      loadCollection(userId,"plan_cuentas",DFLT_ACCTS),
-      loadCollection(userId,"entries",[]),
-      loadCollection(userId,"remuneraciones",[]),
-      loadCollection(userId,"trabajadores",[]),
-      loadCollection(userId,"procesos_rem",[]),
-      loadCollection(userId,"asistencia",[]),
-      loadCollection(userId,"habilitaciones",[]),
-      loadCollection(userId,"documentos",[]),
-      loadCollection(userId,"tareas",[]),
-      loadCollection(userId,"reglas_categorizacion",[]),
-      loadCollection(userId,"honorarios",[]),
-      loadCollection(userId,"centros_costo",[]),
-      loadCollection(userId,"activos_fijos",[]),
-      loadCollection(userId,"cartolas",[]),
-      loadCollection(userId,"importaciones_sii",[]),
-      loadCollection(userId,"cartera_clientes",[]),
-      loadCollection(userId,"cartera_iva",[]),
-      loadCollection(userId,"cartera_imposiciones",[]),
-      loadCollection(userId,"cartera_renta",[]),
-      loadCollection(userId,"cartera_honorarios",[]),
-      loadCollection(userId,"cartera_tramites",[]),
+      loadCollection(estudioId,"empresas",[]),
+      loadCollection(estudioId,"evaluaciones",[]),
+      loadCollection(estudioId,"log",[]),
+      loadCollection(estudioId,"plan_cuentas",DFLT_ACCTS),
+      loadCollection(estudioId,"entries",[]),
+      loadCollection(estudioId,"remuneraciones",[]),
+      loadCollection(estudioId,"trabajadores",[]),
+      loadCollection(estudioId,"procesos_rem",[]),
+      loadCollection(estudioId,"asistencia",[]),
+      loadCollection(estudioId,"habilitaciones",[]),
+      loadCollection(estudioId,"documentos",[]),
+      loadCollection(estudioId,"tareas",[]),
+      loadCollection(estudioId,"reglas_categorizacion",[]),
+      loadCollection(estudioId,"honorarios",[]),
+      loadCollection(estudioId,"centros_costo",[]),
+      loadCollection(estudioId,"activos_fijos",[]),
+      loadCollection(estudioId,"cartolas",[]),
+      loadCollection(estudioId,"importaciones_sii",[]),
+      loadCollection(estudioId,"cartera_clientes",[]),
+      loadCollection(estudioId,"cartera_iva",[]),
+      loadCollection(estudioId,"cartera_imposiciones",[]),
+      loadCollection(estudioId,"cartera_renta",[]),
+      loadCollection(estudioId,"cartera_honorarios",[]),
+      loadCollection(estudioId,"cartera_tramites",[]),
     ]);
     if(cancelled)return;
     // Migracion aditiva: empresas creadas antes de que existiera el modulo
@@ -412,31 +421,31 @@ function Dashboard({session,tema,toggleTema}){
     setCarteraClientes(kcl.length>0?kcl:CARTERA_SEED);
     setCarteraIva(kiv);setCarteraImposiciones(kim);setCarteraRenta(kre);setCarteraHonorarios(khn);setCarteraTramites(ktr);
     if(e.length>0)setAEmp(e[0].id);setRdy(true);
-  })();return()=>{cancelled=true}},[userId]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"empresas",emps,prevIds.current.e).then(s=>prevIds.current.e=s)},[emps,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"evaluaciones",evs,prevIds.current.v).then(s=>prevIds.current.v=s)},[evs,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"log",log,prevIds.current.l).then(s=>prevIds.current.l=s)},[log,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"plan_cuentas",accts,prevIds.current.a,"cd").then(s=>prevIds.current.a=s)},[accts,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"entries",entries,prevIds.current.en).then(s=>prevIds.current.en=s)},[entries,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"remuneraciones",rems,prevIds.current.rm).then(s=>prevIds.current.rm=s)},[rems,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"trabajadores",trabajadores,prevIds.current.tb).then(s=>prevIds.current.tb=s)},[trabajadores,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"procesos_rem",procesosRem,prevIds.current.pr).then(s=>prevIds.current.pr=s)},[procesosRem,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"asistencia",asistencia,prevIds.current.as).then(s=>prevIds.current.as=s)},[asistencia,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"habilitaciones",habilitaciones,prevIds.current.hb).then(s=>prevIds.current.hb=s)},[habilitaciones,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"documentos",docs,prevIds.current.dc).then(s=>prevIds.current.dc=s)},[docs,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"tareas",tareas,prevIds.current.ta).then(s=>prevIds.current.ta=s)},[tareas,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"reglas_categorizacion",reglas,prevIds.current.rg).then(s=>prevIds.current.rg=s)},[reglas,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"centros_costo",ccostos,prevIds.current.cc).then(s=>prevIds.current.cc=s)},[ccostos,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"activos_fijos",activos,prevIds.current.af).then(s=>prevIds.current.af=s)},[activos,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"honorarios",honorarios,prevIds.current.ho).then(s=>prevIds.current.ho=s)},[honorarios,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"cartolas",cartolas,prevIds.current.ct).then(s=>prevIds.current.ct=s)},[cartolas,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"importaciones_sii",importacionesSii,prevIds.current.si).then(s=>prevIds.current.si=s)},[importacionesSii,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"cartera_clientes",carteraClientes,prevIds.current.kcl).then(s=>prevIds.current.kcl=s)},[carteraClientes,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"cartera_iva",carteraIva,prevIds.current.kiv).then(s=>prevIds.current.kiv=s)},[carteraIva,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"cartera_imposiciones",carteraImposiciones,prevIds.current.kim).then(s=>prevIds.current.kim=s)},[carteraImposiciones,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"cartera_renta",carteraRenta,prevIds.current.kre).then(s=>prevIds.current.kre=s)},[carteraRenta,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"cartera_honorarios",carteraHonorarios,prevIds.current.khn).then(s=>prevIds.current.khn=s)},[carteraHonorarios,rdy]);
-  useEffect(()=>{if(rdy)saveCollection(userId,"cartera_tramites",carteraTramites,prevIds.current.ktr).then(s=>prevIds.current.ktr=s)},[carteraTramites,rdy]);
+  })();return()=>{cancelled=true}},[estudioId]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"empresas",emps,prevIds.current.e).then(s=>prevIds.current.e=s)},[emps,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"evaluaciones",evs,prevIds.current.v).then(s=>prevIds.current.v=s)},[evs,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"log",log,prevIds.current.l).then(s=>prevIds.current.l=s)},[log,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"plan_cuentas",accts,prevIds.current.a,"cd").then(s=>prevIds.current.a=s)},[accts,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"entries",entries,prevIds.current.en).then(s=>prevIds.current.en=s)},[entries,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"remuneraciones",rems,prevIds.current.rm).then(s=>prevIds.current.rm=s)},[rems,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"trabajadores",trabajadores,prevIds.current.tb).then(s=>prevIds.current.tb=s)},[trabajadores,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"procesos_rem",procesosRem,prevIds.current.pr).then(s=>prevIds.current.pr=s)},[procesosRem,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"asistencia",asistencia,prevIds.current.as).then(s=>prevIds.current.as=s)},[asistencia,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"habilitaciones",habilitaciones,prevIds.current.hb).then(s=>prevIds.current.hb=s)},[habilitaciones,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"documentos",docs,prevIds.current.dc).then(s=>prevIds.current.dc=s)},[docs,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"tareas",tareas,prevIds.current.ta).then(s=>prevIds.current.ta=s)},[tareas,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"reglas_categorizacion",reglas,prevIds.current.rg).then(s=>prevIds.current.rg=s)},[reglas,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"centros_costo",ccostos,prevIds.current.cc).then(s=>prevIds.current.cc=s)},[ccostos,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"activos_fijos",activos,prevIds.current.af).then(s=>prevIds.current.af=s)},[activos,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"honorarios",honorarios,prevIds.current.ho).then(s=>prevIds.current.ho=s)},[honorarios,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"cartolas",cartolas,prevIds.current.ct).then(s=>prevIds.current.ct=s)},[cartolas,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"importaciones_sii",importacionesSii,prevIds.current.si).then(s=>prevIds.current.si=s)},[importacionesSii,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"cartera_clientes",carteraClientes,prevIds.current.kcl).then(s=>prevIds.current.kcl=s)},[carteraClientes,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"cartera_iva",carteraIva,prevIds.current.kiv).then(s=>prevIds.current.kiv=s)},[carteraIva,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"cartera_imposiciones",carteraImposiciones,prevIds.current.kim).then(s=>prevIds.current.kim=s)},[carteraImposiciones,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"cartera_renta",carteraRenta,prevIds.current.kre).then(s=>prevIds.current.kre=s)},[carteraRenta,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"cartera_honorarios",carteraHonorarios,prevIds.current.khn).then(s=>prevIds.current.khn=s)},[carteraHonorarios,rdy]);
+  useEffect(()=>{if(rdy)saveCollection(estudioId,"cartera_tramites",carteraTramites,prevIds.current.ktr).then(s=>prevIds.current.ktr=s)},[carteraTramites,rdy]);
   const aLog=(a,d)=>setLog(p=>[{id:uid(),time:new Date().toISOString(),action:a,detail:d},...p].slice(0,50));
   const eObj=useMemo(()=>emps.find(e=>e.id===aEmp),[emps,aEmp]);
   const eEvs=useMemo(()=>evs.filter(e=>e.empresaId===aEmp),[evs,aEmp]);
@@ -486,7 +495,7 @@ function Dashboard({session,tema,toggleTema}){
         {pg==="cartera"&&<CarteraP carteraClientes={carteraClientes} setCarteraClientes={setCarteraClientes} carteraIva={carteraIva} setCarteraIva={setCarteraIva} carteraImposiciones={carteraImposiciones} setCarteraImposiciones={setCarteraImposiciones} carteraRenta={carteraRenta} setCarteraRenta={setCarteraRenta} carteraHonorarios={carteraHonorarios} setCarteraHonorarios={setCarteraHonorarios} carteraTramites={carteraTramites} setCarteraTramites={setCarteraTramites} aLog={aLog}/>}
         {pg==="radar"&&<RadP eObj={eObj} evs={evs} setEvs={setEvs} eEvs={eEvs} aLog={aLog} go={go}/>}
         {pg==="contabilidad"&&<ContabP eObj={eObj} accts={accts} setAccts={setAccts} entries={entries} setEntries={setEntries} empEntries={empEntries} leafAccts={leafAccts} aLog={aLog} go={go} reglas={empReglas} setReglas={setReglas} ccostos={empCcostos} setCcostos={setCcostos} activos={empActivos} setActivos={setActivos} honorarios={empHonorarios} setHonorarios={setHonorarios} cartolas={empCartolas} setCartolas={setCartolas} importacionesSii={empImportacionesSii} setImportacionesSii={setImportacionesSii}/>}
-        {pg==="remuneraciones"&&<RemP userId={userId} eObj={eObj} rems={rems} setRems={setRems} empRems={empRems} trabajadores={trabajadores} setTrabajadores={setTrabajadores} empTrabajadores={empTrabajadores} procesosRem={procesosRem} setProcesosRem={setProcesosRem} empProcesosRem={empProcesosRem} asistencia={asistencia} setAsistencia={setAsistencia} empAsistencia={empAsistencia} habilitaciones={habilitaciones} setHabilitaciones={setHabilitaciones} empHabilitaciones={empHabilitaciones} ccostos={empCcostos} entries={entries} setEntries={setEntries} empEntries={empEntries} leafAccts={leafAccts} aLog={aLog} go={go}/>}
+        {pg==="remuneraciones"&&<RemP estudioId={estudioId} eObj={eObj} rems={rems} setRems={setRems} empRems={empRems} trabajadores={trabajadores} setTrabajadores={setTrabajadores} empTrabajadores={empTrabajadores} procesosRem={procesosRem} setProcesosRem={setProcesosRem} empProcesosRem={empProcesosRem} asistencia={asistencia} setAsistencia={setAsistencia} empAsistencia={empAsistencia} habilitaciones={habilitaciones} setHabilitaciones={setHabilitaciones} empHabilitaciones={empHabilitaciones} ccostos={empCcostos} entries={entries} setEntries={setEntries} empEntries={empEntries} leafAccts={leafAccts} aLog={aLog} go={go}/>}
         {pg==="documentos"&&<DocsP eObj={eObj} docs={docs} setDocs={setDocs} empDocs={empDocs} aLog={aLog} go={go}/>}
         {pg==="planificacion"&&<PlanP eObj={eObj} tareas={tareas} setTareas={setTareas} empTareas={empTareas} aLog={aLog} go={go}/>}
         {pg==="portal"&&<PortalP eObj={eObj} empEntries={empEntries} empDocs={empDocs} empRems={empRems} eEvs={eEvs} accts={accts} leafAccts={leafAccts} go={go}/>}
@@ -3493,18 +3502,18 @@ function LiquidacionComprobanteCard({eObj,r,ccNombre}){
 // codigo (y toda la validacion de seguridad) vive en Supabase (RLS +
 // funcion canjear_codigo_portal, ver supabase/portal_trabajador.sql) --
 // aqui solo se administra el ciclo de vida de la invitacion.
-function PortalInviteBox({userId,empresaId,trabajadorId,nombre,aLog}){
+function PortalInviteBox({estudioId,empresaId,trabajadorId,nombre,aLog}){
   const [invitaciones,setInvitaciones]=useState([]);
   const [loading,setLoading]=useState(true);
   useEffect(()=>{
     let cancel=false;
-    listarInvitaciones(userId,empresaId).then(all=>{
+    listarInvitaciones(estudioId,empresaId).then(all=>{
       if(cancel)return;
       setInvitaciones(all.filter(i=>i.trabajador_id===trabajadorId));
       setLoading(false);
     });
     return()=>{cancel=true};
-  },[userId,empresaId,trabajadorId]);
+  },[estudioId,empresaId,trabajadorId]);
 
   // Siempre se opera sobre la invitacion mas reciente de esta ficha -- NUNCA
   // se crea una segunda fila para un trabajador que ya tiene una (eso
@@ -3515,7 +3524,7 @@ function PortalInviteBox({userId,empresaId,trabajadorId,nombre,aLog}){
 
   const generar=async()=>{
     try{
-      const nueva=await crearInvitacion(userId,empresaId,trabajadorId);
+      const nueva=await crearInvitacion(estudioId,empresaId,trabajadorId);
       setInvitaciones(p=>[...p,nueva]);
       aLog("Invitacion al Portal generada",nombre||"");
     }catch(err){rdAlert("No se pudo generar la invitacion: "+err.message)}
@@ -3552,7 +3561,7 @@ function PortalInviteBox({userId,empresaId,trabajadorId,nombre,aLog}){
   </div>);
 }
 
-function RemP({userId,eObj,setRems,empRems,trabajadores,setTrabajadores,empTrabajadores,setProcesosRem,empProcesosRem,asistencia,setAsistencia,empAsistencia,habilitaciones,setHabilitaciones,empHabilitaciones,ccostos,setEntries,empEntries,aLog,go}){
+function RemP({estudioId,eObj,setRems,empRems,trabajadores,setTrabajadores,empTrabajadores,setProcesosRem,empProcesosRem,asistencia,setAsistencia,empAsistencia,habilitaciones,setHabilitaciones,empHabilitaciones,ccostos,setEntries,empEntries,aLog,go}){
   const [vw,setVw]=useState("list");
   const [eid,setEid]=useState(null);
   const [fm,setFm]=useState({});
@@ -4011,7 +4020,7 @@ function RemP({userId,eObj,setRems,empRems,trabajadores,setTrabajadores,empTraba
         <Fi l="N de Cuenta" v={tfm.numeroCuenta} s={v=>setTfm(p=>({...p,numeroCuenta:v}))}/>
       </FG></Sc>
 
-      <PortalInviteBox userId={userId} empresaId={eObj.id} trabajadorId={tid} nombre={tfm.nombre} aLog={aLog}/>
+      <PortalInviteBox estudioId={estudioId} empresaId={eObj.id} trabajadorId={tid} nombre={tfm.nombre} aLog={aLog}/>
 
       <div style={{display:"flex",gap:12}}><Bt onClick={doSaveT} p={true}>Guardar</Bt><Bt onClick={()=>setVw("trabajadores")}>Cancelar</Bt></div>
     </div>}

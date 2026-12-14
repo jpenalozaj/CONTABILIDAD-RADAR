@@ -12,23 +12,23 @@ const genCodigo = () => {
   return c;
 };
 
-// ── Lado del contador ──
+// ── Lado del contador (cualquier miembro del estudio) ──
 
-export async function listarInvitaciones(userId, empresaId) {
+export async function listarInvitaciones(estudioId, empresaId) {
   const { data, error } = await supabase
     .from("portal_links")
     .select("id,trabajador_id,codigo,trabajador_auth_id,activo,created_at")
-    .eq("user_id", userId)
+    .eq("estudio_id", estudioId)
     .eq("empresa_id", empresaId);
   if (error) { console.error("[portal] listarInvitaciones", error); return []; }
   return data || [];
 }
 
-export async function crearInvitacion(userId, empresaId, trabajadorId) {
+export async function crearInvitacion(estudioId, empresaId, trabajadorId) {
   const codigo = genCodigo();
   const { data, error } = await supabase
     .from("portal_links")
-    .insert({ user_id: userId, empresa_id: empresaId, trabajador_id: trabajadorId, codigo })
+    .insert({ estudio_id: estudioId, empresa_id: empresaId, trabajador_id: trabajadorId, codigo })
     .select()
     .single();
   if (error) throw error;
@@ -58,7 +58,7 @@ export async function obtenerMiVinculo() {
   if (!auth?.user) return null;
   const { data, error } = await supabase
     .from("portal_links")
-    .select("user_id,empresa_id,trabajador_id,activo")
+    .select("estudio_id,empresa_id,trabajador_id,activo")
     .eq("trabajador_auth_id", auth.user.id)
     .eq("activo", true)
     .maybeSingle();
@@ -68,15 +68,15 @@ export async function obtenerMiVinculo() {
 
 // Trae, ya filtrado por las mismas RLS que protegen todo lo demas, la
 // empresa, la ficha del trabajador y sus liquidaciones de periodos
-// marcados "Pagado". Si el contador no ha marcado ningun periodo como
+// marcados "Pagado". Si el estudio no ha marcado ningun periodo como
 // Pagado todavia, "liquidaciones" vuelve vacio -- es la visibilidad
 // controlada por el contador, no un error.
 export async function cargarDatosPortal(vinculo) {
-  const { user_id, empresa_id, trabajador_id } = vinculo;
+  const { estudio_id, empresa_id, trabajador_id } = vinculo;
   const [{ data: empRows }, { data: trabRows }, { data: remRows }] = await Promise.all([
-    supabase.from("radar_data").select("payload").eq("user_id", user_id).eq("collection", "empresas").eq("row_id", empresa_id),
-    supabase.from("radar_data").select("payload").eq("user_id", user_id).eq("collection", "trabajadores").eq("row_id", trabajador_id),
-    supabase.from("radar_data").select("payload").eq("user_id", user_id).eq("collection", "remuneraciones"),
+    supabase.from("radar_data").select("payload").eq("estudio_id", estudio_id).eq("collection", "empresas").eq("row_id", empresa_id),
+    supabase.from("radar_data").select("payload").eq("estudio_id", estudio_id).eq("collection", "trabajadores").eq("row_id", trabajador_id),
+    supabase.from("radar_data").select("payload").eq("estudio_id", estudio_id).eq("collection", "remuneraciones"),
   ]);
   return {
     empresa: empRows?.[0]?.payload || null,
