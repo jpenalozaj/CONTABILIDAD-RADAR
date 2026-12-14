@@ -205,6 +205,35 @@ as $$
     );
 $$;
 
+-- listar_miembros_estudio(): auth.users no es accesible directo desde el
+-- cliente via la API de datos -- esta funcion SECURITY DEFINER expone
+-- email+rol+acceso_cartera_restringido de los miembros, pero SOLO del
+-- estudio del propio llamador (nunca de otro estudio), para que la
+-- pantalla "Mi Estudio" pueda mostrar con quien comparte el estudio cada
+-- usuario sin necesitar la Service Role Key en el navegador.
+create or replace function listar_miembros_estudio()
+returns table(
+  user_id uuid,
+  email text,
+  rol text,
+  acceso_cartera_restringido boolean,
+  created_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select m.user_id, u.email, m.rol, m.acceso_cartera_restringido, m.created_at
+  from miembros_estudio m
+  join auth.users u on u.id = m.user_id
+  where m.estudio_id = (select mm.estudio_id from miembros_estudio mm where mm.user_id = auth.uid() limit 1)
+  order by m.created_at asc;
+$$;
+
+revoke all on function listar_miembros_estudio() from public;
+grant execute on function listar_miembros_estudio() to authenticated;
+
 -- ========== RLS: radar_data (membership del estudio, no ownership directo) ==========
 --
 -- (select auth.uid()) va envuelto en subquery -- Postgres cachea el

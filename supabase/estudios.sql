@@ -158,6 +158,29 @@ as $$
     );
 $$;
 
+create or replace function listar_miembros_estudio()
+returns table(
+  user_id uuid,
+  email text,
+  rol text,
+  acceso_cartera_restringido boolean,
+  created_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select m.user_id, u.email, m.rol, m.acceso_cartera_restringido, m.created_at
+  from miembros_estudio m
+  join auth.users u on u.id = m.user_id
+  where m.estudio_id = (select mm.estudio_id from miembros_estudio mm where mm.user_id = auth.uid() limit 1)
+  order by m.created_at asc;
+$$;
+
+revoke all on function listar_miembros_estudio() from public;
+grant execute on function listar_miembros_estudio() to authenticated;
+
 -- ========== 2. Backfill: un estudio por cada contador que ya existía ==========
 --
 -- estudios.id se crea IGUAL al user_id viejo de cada cuenta -- cero filas

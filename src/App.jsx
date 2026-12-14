@@ -6,6 +6,7 @@ import { parseCartolaSantander } from "./lib/cartola";
 import { yaContabilizado, sugerirContraparte, armarAsiento, buscarReglaPorRut } from "./lib/conciliacion";
 import writeXlsxFile from "write-excel-file/browser";
 import { listarInvitaciones, crearInvitacion, revocarInvitacion, reactivarInvitacion, canjearCodigoPortal, obtenerMiVinculo, cargarDatosPortal } from "./lib/portal";
+import { listarMiembros, listarInvitacionesEstudio, crearInvitacionEstudio, revocarInvitacionEstudio, canjearInvitacionEstudio, eliminarMiembro, setAccesoCarteraRestringido, listarClientesAsignados, asignarClienteCartera, quitarClienteCartera } from "./lib/estudio";
 
 const ST = `@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,600;0,700;1,600&display=swap');
@@ -469,7 +470,8 @@ function Dashboard({session,tema,toggleTema}){
   const planIcon=<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" style={{width:20,height:20}}><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>;
   const portalIcon=<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" style={{width:20,height:20}}><path d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>;
   const carteraIcon=<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" style={{width:20,height:20}}><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16"/><path d="M2 13h20"/></svg>;
-  const nav=[{id:"inicio",label:"Inicio",icon:IC.home},{id:"empresas",label:"Empresas",icon:IC.emp},{id:"cartera",label:"Mis Clientes",icon:carteraIcon},{id:"radar",label:"RADAR",icon:IC.eval},{id:"contabilidad",label:"Contabilidad",icon:IC.contab},{id:"remuneraciones",label:"Remuneraciones",icon:remIcon},{id:"documentos",label:"Documentos",icon:docIcon},{id:"planificacion",label:"Planificacion",icon:planIcon},{id:"portal",label:"Portal Cliente",icon:portalIcon}];
+  const estudioIcon=<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" style={{width:20,height:20}}><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/></svg>;
+  const nav=[{id:"inicio",label:"Inicio",icon:IC.home},{id:"empresas",label:"Empresas",icon:IC.emp},{id:"cartera",label:"Mis Clientes",icon:carteraIcon},{id:"radar",label:"RADAR",icon:IC.eval},{id:"contabilidad",label:"Contabilidad",icon:IC.contab},{id:"remuneraciones",label:"Remuneraciones",icon:remIcon},{id:"documentos",label:"Documentos",icon:docIcon},{id:"planificacion",label:"Planificacion",icon:planIcon},{id:"portal",label:"Portal Cliente",icon:portalIcon},{id:"estudio",label:"Mi Estudio",icon:estudioIcon}];
   const go=p=>{if(!nav.find(n=>n.id===p)?.soon){setPg(p);setSb(false)}};
   if(!rdy)return<div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"100vh",background:temaOscuroGuardado()?"#24262B":"#F8FAFC"}}><div style={{textAlign:"center",color:temaOscuroGuardado()?"#9FA6EC":"#6B7408"}}><div style={{fontSize:24,fontWeight:800,letterSpacing:6,fontFamily:"'Fraunces',Georgia,serif"}}>RADAR</div><div style={{fontSize:12,color:temaOscuroGuardado()?"#9A9DAC":"#64748B",marginTop:8}}>Cargando...</div></div></div>;
   return(<><style>{ST}</style><DialogHost/><div style={{display:"flex",height:"100vh",overflow:"hidden",background:"var(--bg)"}}>
@@ -499,6 +501,7 @@ function Dashboard({session,tema,toggleTema}){
         {pg==="documentos"&&<DocsP eObj={eObj} docs={docs} setDocs={setDocs} empDocs={empDocs} aLog={aLog} go={go}/>}
         {pg==="planificacion"&&<PlanP eObj={eObj} tareas={tareas} setTareas={setTareas} empTareas={empTareas} aLog={aLog} go={go}/>}
         {pg==="portal"&&<PortalP eObj={eObj} empEntries={empEntries} empDocs={empDocs} empRems={empRems} eEvs={eEvs} accts={accts} leafAccts={leafAccts} go={go}/>}
+        {pg==="estudio"&&<EstudioP estudioId={estudioId} miUserId={session.user.id} carteraClientes={carteraClientes} aLog={aLog}/>}
       </div>
     </div>
   </div><style>{`@media(min-width:768px){.rsb{transform:translateX(0)!important;position:static!important}}`}</style></>);
@@ -3558,6 +3561,127 @@ function PortalInviteBox({estudioId,empresaId,trabajadorId,nombre,aLog}){
       <div style={{fontSize:11,color:"var(--tx3)",marginBottom:6}}>Invitacion pendiente — dale este codigo a {nombre||"el trabajador"} fuera de RADAR (de palabra, WhatsApp) junto con <strong>portal.radarconsultores.cl</strong> para que active su acceso:</div>
       <div style={{fontSize:20,fontWeight:800,letterSpacing:3,fontFamily:"'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace",background:"var(--sf)",border:"1px solid var(--bd)",borderRadius:"var(--rs)",padding:"10px 16px",display:"inline-block"}}>{ultima.codigo}</div>
     </div>}
+  </div>);
+}
+
+// "Mi Estudio" -- modulo propio y aislado (pedido explicito del usuario:
+// la administracion de usuarios no debe mezclarse con ninguna otra
+// pantalla, para que un miembro normal no tenga ninguna via de cambiar
+// permisos de otro). Un 'owner' ve controles completos; un 'miembro' ve
+// la misma lista de solo lectura, sin ningun boton -- la proteccion real
+// esta en las policies de miembros_estudio/invitaciones_estudio/
+// miembro_clientes_cartera (ver supabase/schema.sql), no en esconder
+// botones aca.
+function EstudioP({estudioId,miUserId,carteraClientes,aLog}){
+  const [miembros,setMiembros]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [invitaciones,setInvitaciones]=useState([]);
+  const [expandido,setExpandido]=useState(null);
+  const [asignados,setAsignados]=useState({});
+
+  const cargarMiembros=()=>listarMiembros().then(m=>{setMiembros(m);setLoading(false)});
+  useEffect(()=>{cargarMiembros()},[estudioId]);
+
+  const yo=miembros.find(m=>m.user_id===miUserId);
+  const soyOwner=yo?.rol==="owner";
+  const owners=miembros.filter(m=>m.rol==="owner").length;
+
+  useEffect(()=>{if(soyOwner&&estudioId)listarInvitacionesEstudio(estudioId).then(setInvitaciones)},[soyOwner,estudioId]);
+
+  const invitar=async()=>{
+    try{
+      const inv=await crearInvitacionEstudio(estudioId,miUserId);
+      setInvitaciones(p=>[inv,...p]);
+      aLog("Invitacion al estudio generada","");
+    }catch(err){rdAlert("No se pudo generar la invitacion: "+err.message)}
+  };
+  const revocarInv=async id=>{
+    if(!await rdConfirm("Revocar esta invitacion?"))return;
+    try{
+      await revocarInvitacionEstudio(id);
+      setInvitaciones(p=>p.map(i=>i.id===id?{...i,activo:false}:i));
+    }catch(err){rdAlert("Error: "+err.message)}
+  };
+  const quitarMiembro=async m=>{
+    if(!await rdConfirm("Eliminar a "+(m.email||"este miembro")+" del estudio?"))return;
+    try{
+      await eliminarMiembro(estudioId,m.user_id);
+      aLog("Miembro eliminado del estudio",m.email||"");
+      cargarMiembros();
+    }catch(err){rdAlert("No se pudo eliminar: "+err.message)}
+  };
+  const toggleRestriccion=async m=>{
+    try{
+      await setAccesoCarteraRestringido(estudioId,m.user_id,!m.acceso_cartera_restringido);
+      cargarMiembros();
+    }catch(err){rdAlert("No se pudo cambiar el permiso: "+err.message)}
+  };
+  const abrirAsignacion=async m=>{
+    if(expandido===m.user_id){setExpandido(null);return}
+    setExpandido(m.user_id);
+    if(!asignados[m.user_id]){
+      const ids=await listarClientesAsignados(estudioId,m.user_id);
+      setAsignados(p=>({...p,[m.user_id]:ids}));
+    }
+  };
+  const toggleCliente=async(m,clienteId)=>{
+    const actuales=asignados[m.user_id]||[];
+    const tiene=actuales.includes(clienteId);
+    try{
+      if(tiene)await quitarClienteCartera(estudioId,m.user_id,clienteId);
+      else await asignarClienteCartera(estudioId,m.user_id,clienteId);
+      setAsignados(p=>({...p,[m.user_id]:tiene?actuales.filter(c=>c!==clienteId):[...actuales,clienteId]}));
+    }catch(err){rdAlert("No se pudo actualizar: "+err.message)}
+  };
+
+  if(loading)return<Ey i="👥" t="Cargando..." d=""/>;
+
+  const pendientes=invitaciones.filter(i=>i.activo&&!i.usado_por);
+
+  return(<div style={{maxWidth:800,margin:"0 auto"}}>
+    <div style={{display:"flex",flexWrap:"wrap",gap:12,marginBottom:20,alignItems:"center",justifyContent:"space-between"}}>
+      <div><div style={{fontSize:15,fontWeight:600}}>Mi Estudio</div><div style={{fontSize:12,color:"var(--tx3)",marginTop:2}}>{miembros.length} miembro{miembros.length!==1?"s":""}{soyOwner?" · administras este estudio":""}</div></div>
+      {soyOwner&&<Bt onClick={invitar} p={true}>Invitar</Bt>}
+    </div>
+
+    {soyOwner&&pendientes.length>0&&<div style={{background:"var(--sf2)",border:"1px solid var(--bd)",borderRadius:"var(--rs)",padding:16,marginBottom:20}}>
+      <div style={{fontSize:11,color:"var(--tx3)",marginBottom:10}}>Codigo{pendientes.length>1?"s":""} pendiente{pendientes.length>1?"s":""} — dale este codigo a tu colega fuera de RADAR (de palabra, WhatsApp) para que se sume al estudio con su cuenta de Google o correo:</div>
+      <div style={{display:"flex",flexWrap:"wrap",gap:10}}>{pendientes.map(i=>(
+        <div key={i.id} style={{display:"flex",alignItems:"center",gap:10}}>
+          <div style={{fontSize:18,fontWeight:800,letterSpacing:3,fontFamily:"'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace",background:"var(--sf)",border:"1px solid var(--bd)",borderRadius:"var(--rs)",padding:"8px 14px"}}>{i.codigo}</div>
+          <button onClick={()=>revocarInv(i.id)} aria-label="Revocar invitacion" style={{background:"none",border:"none",color:"var(--tx3)",cursor:"pointer",opacity:.6,padding:4}}>x</button>
+        </div>
+      ))}</div>
+    </div>}
+
+    <div style={{background:"var(--sf)",border:"1px solid var(--bd)",borderRadius:"var(--r)",boxShadow:"var(--shadow)",padding:4}}>
+      {miembros.map(m=>{
+        const esYo=m.user_id===miUserId;
+        const puedeEliminar=soyOwner&&!(m.rol==="owner"&&owners<=1);
+        return(<div key={m.user_id} className="rd-row-hover" style={{padding:"12px 16px",borderRadius:"var(--rs)"}}>
+          <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+            <div style={{flex:1,minWidth:160}}>
+              <div style={{fontSize:13,fontWeight:600}}>{m.email}{esYo?" (tu)":""}</div>
+              <div style={{fontSize:11,color:"var(--tx3)"}}>Miembro desde {fD(m.created_at.slice(0,10))}</div>
+            </div>
+            <Tg c={m.rol==="owner"?"var(--cy)":"var(--tx3)"}>{m.rol==="owner"?"Owner":"Miembro"}</Tg>
+            {soyOwner&&m.rol!=="owner"&&<Sw checked={!!m.acceso_cartera_restringido} onChange={()=>toggleRestriccion(m)} label="Restringir Cartera"/>}
+            {soyOwner&&m.rol!=="owner"&&m.acceso_cartera_restringido&&<button onClick={()=>abrirAsignacion(m)} style={{fontSize:11,color:"var(--cy)",background:"none",border:"none",cursor:"pointer",padding:0}}>{expandido===m.user_id?"Ocultar clientes":"Elegir clientes"}</button>}
+            {puedeEliminar&&<button onClick={()=>quitarMiembro(m)} aria-label={"Eliminar a "+(m.email||"este miembro")+" del estudio"} style={{background:"none",border:"none",color:"var(--tx3)",cursor:"pointer",opacity:.5,padding:4}}>x</button>}
+          </div>
+          {soyOwner&&m.rol!=="owner"&&m.acceso_cartera_restringido&&expandido===m.user_id&&<div style={{marginTop:10,paddingTop:10,borderTop:"1px solid var(--bd)",display:"flex",flexDirection:"column",gap:0}}>
+            {carteraClientes.length===0?<div style={{fontSize:11,color:"var(--tx3)"}}>No hay clientes en tu Cartera todavia.</div>:carteraClientes.map(c=>{
+              const tiene=(asignados[m.user_id]||[]).includes(c.id);
+              return(<label key={c.id} style={{display:"flex",alignItems:"center",gap:10,padding:"6px 0",fontSize:12,cursor:"pointer"}}>
+                <input type="checkbox" checked={tiene} onChange={()=>toggleCliente(m,c.id)}/>{c.nombre}
+              </label>);
+            })}
+          </div>}
+        </div>);
+      })}
+    </div>
+
+    {!soyOwner&&<div style={{fontSize:11,color:"var(--tx3)",marginTop:16}}>Solo un owner del estudio puede invitar, eliminar miembros o administrar el acceso a la Cartera de Clientes.</div>}
   </div>);
 }
 
