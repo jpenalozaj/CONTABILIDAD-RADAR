@@ -733,6 +733,19 @@ function AuthScreen(){
     if(error)setMsg({t:"err",m:error.message});
     else if(mode==="signup")setMsg({t:"ok",m:"Cuenta creada. Si tu proyecto pide confirmacion por correo, revisa tu bandeja antes de iniciar sesion."});
   };
+  // Login con Google -- independiente del multi-tenant de arriba, es solo
+  // un segundo metodo de autenticacion (pedido explicito del usuario:
+  // "cada uno se debe validar con una cuenta de google o correo
+  // personal"). Requiere habilitar el provider de Google en el Dashboard
+  // de Supabase (Authentication > Providers > Google, con un Client
+  // ID/Secret de Google Cloud Console) -- paso manual, no se puede hacer
+  // desde el codigo. Si el provider no esta habilitado, Supabase devuelve
+  // un error que se muestra igual que cualquier otro error de login.
+  const loginGoogle=async()=>{
+    setBusy(true);setMsg(null);
+    const{error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin}});
+    if(error){setBusy(false);setMsg({t:"err",m:error.message})}
+  };
   return(<><style>{ST}</style>
     <div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"100vh",background:"var(--bg)"}}>
       <form onSubmit={submit} style={{width:340,background:"var(--sf)",border:"1px solid var(--bd)",borderRadius:"var(--r)",boxShadow:"var(--shadow)",padding:28}}>
@@ -749,6 +762,13 @@ function AuthScreen(){
         {mode==="login"&&<button type="button" onClick={()=>{setMode("forgot");setMsg(null)}} style={{background:"none",border:"none",color:"var(--tx3)",fontSize:11,textAlign:"right",width:"100%",marginTop:8,cursor:"pointer",padding:0}}>Olvidaste tu contrasena?</button>}
         {msg&&<div style={{marginTop:14,fontSize:12,padding:"10px 12px",borderRadius:"var(--rs)",background:msg.t==="err"?"rgba(239,68,68,.1)":"rgba(16,185,129,.1)",color:msg.t==="err"?"var(--rd)":"var(--gn)",border:"1px solid "+(msg.t==="err"?"rgba(239,68,68,.2)":"rgba(16,185,129,.2)")}}>{msg.m}</div>}
         <button type="submit" disabled={busy} style={{marginTop:18,width:"100%",padding:"12px 0",borderRadius:"var(--rs)",border:"none",background:"var(--cy-fill)",color:"var(--on-accent)",fontWeight:600,fontSize:13,cursor:busy?"default":"pointer",opacity:busy?.6:1}}>{busy?"Un momento...":mode==="login"?"Iniciar sesion":mode==="signup"?"Crear cuenta":"Enviar link de recuperacion"}</button>
+        {mode!=="forgot"&&<>
+          <div style={{display:"flex",alignItems:"center",gap:10,margin:"16px 0"}}><div style={{flex:1,height:1,background:"var(--bd)"}}/><span style={{fontSize:11,color:"var(--tx3)"}}>o</span><div style={{flex:1,height:1,background:"var(--bd)"}}/></div>
+          <button type="button" onClick={loginGoogle} disabled={busy} style={{width:"100%",padding:"12px 0",borderRadius:"var(--rs)",border:"1px solid var(--bd)",background:"var(--sf2)",color:"var(--tx2)",fontWeight:600,fontSize:13,cursor:busy?"default":"pointer",opacity:busy?.6:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+            <svg viewBox="0 0 24 24" style={{width:16,height:16,flexShrink:0}}><path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.47a5.53 5.53 0 01-2.4 3.63v3h3.88c2.27-2.09 3.57-5.17 3.57-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.88-3c-1.08.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.26v3.1A12 12 0 0012 24z"/><path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 014.9 12c0-.79.14-1.56.37-2.28v-3.1H1.26A12 12 0 000 12c0 1.94.46 3.77 1.26 5.38z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.6 4.58 1.79l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 001.26 6.62l4.01 3.1C6.22 6.87 8.87 4.75 12 4.75z"/></svg>
+            Continuar con Google
+          </button>
+        </>}
         {mode==="forgot"&&<button type="button" onClick={()=>{setMode("login");setMsg(null)}} style={{background:"none",border:"none",color:"var(--tx3)",fontSize:11,width:"100%",marginTop:10,cursor:"pointer",padding:0}}>Volver a iniciar sesion</button>}
       </form>
     </div>
